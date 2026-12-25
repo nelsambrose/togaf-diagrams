@@ -365,6 +365,50 @@
       font-size: 0.9rem;
       padding: 24px 0;
     }
+  
+    /* Optional visitor analytics */
+    #analytics-consent[hidden] { display: none; }
+    #analytics-consent {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      width: min(390px, calc(100% - 32px));
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      z-index: 1001;
+      padding: 18px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+      font-size: 0.875rem;
+    }
+    #analytics-consent h2 { font-size: 1rem; margin-bottom: 6px; }
+    #analytics-consent p { margin-bottom: 12px; }
+    #analytics-consent a { color: var(--accent-hover); }
+    .analytics-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .analytics-actions button {
+      flex: 1 1 135px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--tag-bg);
+      color: var(--text);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .analytics-actions button:hover { border-color: var(--accent-hover); }
+    #analytics-preferences {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: var(--accent-hover);
+      font: inherit;
+      text-decoration: underline;
+      cursor: pointer;
+    }
   </style>
   <script type="application/ld+json">
 {
@@ -2144,6 +2188,7 @@
   </p>
   <p style="margin-top:8px; max-width:760px; margin-left:auto; margin-right:auto;">Independent, community-created visual learning resource. Not affiliated with or endorsed by The Open Group. The diagrams simplify and interpret TOGAF concepts for educational use; consult the official TOGAF documentation for authoritative guidance.</p>
   <p style="margin-top:8px;"><a href="https://github.com/nelsambrose/togaf-diagrams/commits/master">View repository update history</a></p>
+  <p style="margin-top:8px;"><button type="button" id="analytics-preferences" aria-controls="analytics-consent" aria-expanded="false">Analytics preferences</button></p>
 </footer>
 
 <script src="assets/vendor/fuse/fuse.min.js"></script>
@@ -2245,6 +2290,146 @@
       grid.innerHTML = hits.map(h => makeCard(h.item)).join("");
     }
   });
+</script>
+<aside id="analytics-consent" hidden role="region" aria-labelledby="analytics-consent-title">
+  <h2 id="analytics-consent-title">Optional visitor analytics</h2>
+  <p>With your permission, this site uses Google Analytics to measure visits, page views, device types, approximate location and links clicked. Analytics cookies are optional; the diagrams remain available without them. No advertising tracking is enabled. You can change your choice at any time using Analytics preferences in the footer.</p>
+  <p><a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">How Google uses this data</a></p>
+  <div class="analytics-actions">
+    <button type="button" id="analytics-allow">Allow analytics</button>
+    <button type="button" id="analytics-reject">Reject analytics</button>
+  </div>
+</aside>
+<script>
+(function initTogafAnalytics(window, document) {
+  'use strict';
+  const id = 'G-P2WJ4VZ83T';
+  const key = 'togaf-diagrams.analytics-consent.v1';
+  const lifetime = 180 * 24 * 60 * 60;
+  const panel = document.getElementById('analytics-consent');
+  const preferences = document.getElementById('analytics-preferences');
+  const allow = document.getElementById('analytics-allow');
+  const reject = document.getElementById('analytics-reject');
+  const disabled = 'ga-disable-' + id;
+  const denied = {
+    analytics_storage: 'denied',
+    ad_storage: 'denied',
+    ad_user_data: 'denied',
+    ad_personalization: 'denied'
+  };
+  let loaded = false;
+  let openedFromFooter = false;
+  window[disabled] = true;
+
+  function readChoice() {
+    try {
+      const record = JSON.parse(window.localStorage.getItem(key));
+      return record && record.expiresAt > Date.now() &&
+        (record.choice === 'allow' || record.choice === 'reject') ? record.choice : null;
+    } catch (_) { return null; }
+  }
+
+  function saveChoice(choice) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify({
+        choice: choice,
+        expiresAt: Date.now() + lifetime * 1000
+      }));
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function startAnalytics() {
+    if (loaded) return;
+    loaded = true;
+    window[disabled] = false;
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { window.dataLayer.push(arguments); };
+    window.gtag('consent', 'default', denied);
+    window.gtag('consent', 'update', Object.assign({}, denied, { analytics_storage: 'granted' }));
+    window.gtag('js', new Date());
+    window.gtag('set', 'allow_google_signals', false);
+    window.gtag('set', 'allow_ad_personalization_signals', false);
+    window.gtag('set', 'cookie_domain', 'none');
+    window.gtag('set', 'cookie_path', '/togaf-diagrams/');
+    window.gtag('set', 'cookie_prefix', 'togaf');
+    window.gtag('set', 'cookie_expires', lifetime);
+    window.gtag('set', 'cookie_update', false);
+    window.gtag('set', 'cookie_flags', 'SameSite=Lax;Secure');
+    window.gtag('config', id);
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
+    document.head.appendChild(script);
+  }
+
+  function stopAnalytics() {
+    window[disabled] = true;
+    if (loaded) window.gtag('consent', 'update', denied);
+    // Expire only this site's own analytics cookies, never cookies from other projects.
+    document.cookie.split(';').forEach(function (cookie) {
+      const name = cookie.split('=')[0].trim();
+      if (/^(?:_?togaf_)/.test(name)) {
+        document.cookie = name + '=; Max-Age=0; Path=/togaf-diagrams/; SameSite=Lax; Secure';
+      }
+    });
+  }
+
+  function showPreferences() {
+    panel.hidden = false;
+    preferences.setAttribute('aria-expanded', 'true');
+  }
+
+  function hidePreferences() {
+    panel.hidden = true;
+    preferences.setAttribute('aria-expanded', 'false');
+    if (openedFromFooter) preferences.focus();
+    openedFromFooter = false;
+  }
+
+  preferences.addEventListener('click', function () {
+    openedFromFooter = true;
+    showPreferences();
+    allow.focus();
+  });
+  allow.addEventListener('click', function () {
+    saveChoice('allow');
+    hidePreferences();
+    if (loaded && window[disabled]) {
+      window.location.reload();
+    } else {
+      startAnalytics();
+    }
+  });
+  reject.addEventListener('click', function () {
+    const saved = saveChoice('reject');
+    stopAnalytics();
+    hidePreferences();
+    if (loaded && saved) window.location.reload();
+  });
+  window.addEventListener('storage', function (event) {
+    if (event.key !== key && event.key !== null) return;
+    const choice = readChoice();
+    if (choice === 'allow') {
+      if (loaded && window[disabled]) window.location.reload();
+      else startAnalytics();
+      hidePreferences();
+    } else {
+      stopAnalytics();
+      if (loaded) window.location.reload();
+      else if (choice === 'reject') hidePreferences();
+      else showPreferences();
+    }
+  });
+
+  const choice = readChoice();
+  if (choice === 'allow') startAnalytics();
+  else if (choice === 'reject') stopAnalytics();
+  else {
+    stopAnalytics();
+    showPreferences();
+  }
+})(window, document);
 </script>
 </body>
 </html>
